@@ -1,0 +1,13 @@
+# Track only code, evolved genomes, the paper and docs.
+/*
+!/.gitignore
+!/README.md
+!/NOTES.md
+!/*.py
+!/genome*.npz
+!/paper/
+/paper/build.log
+/paper/main_v2_backup.tex
+/paper/fig_reproduction_data.npz
+.DS_Store
+__pycache__/

@@ -1,0 +1,998 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{float}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\newcommand{\q}[1]{\paragraph{#1}}
+
+\title{Where the goal is stored decides whether it ages:\\evidence from evolved cellular automata}
+\author{Zack Dulberg, MD, PhD}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Organisms build their bodies precisely and then fail to keep them. A body that has reached its target shape
+could, in principle, keep correcting small errors indefinitely. We asked why it does not, using artificial
+organisms: grids of cells that all run the same evolved rule and grow from an egg into a target pattern. In the
+model of Pio-Lopez, Hartl and Levin, such organisms lose their pattern after development, which the authors
+interpreted as aging. For each organism we asked where the target pattern is stored once it has been reached,
+and whether anything can change it. We found three cases. (1) When the egg already contains most of the
+pattern, the adult stores its target only in the current states of its cells, and every nearby state is an
+equally good resting point. Noise then moves the target itself, as a random walk, and the organs fade; the time
+to failure falls with the square of the noise. (2) When each cell also keeps a slow private record of its own
+past, evolution makes cells respond to that record with a threshold. Small errors are undone and the organism
+stops aging, but a cell that loses both its state and its record is never restored, and aging returns if the
+record is noisy. (3) When the organism must grow its pattern from a blank egg, it can compute each cell's type
+from the cell's position relative to the edge of the tissue. Such organisms did not age, tolerated several
+times the noise they evolved with, and regrew any part that was removed, including the entire body; this held
+for a simple test pattern and for the full face, where the best organism grew two separate eyes and a mouth.
+Growing from a blank egg made this outcome possible but did not guarantee it: some blank-egg organisms still
+aged by noise. Separately, organisms in which a slow internal variable was still changing when selection ended
+lost their pattern shortly afterwards, even without noise. We relate these cases to continuous attractors,
+epigenetic drift and the information theory of aging, bistable epigenetic memory, positional information, and
+evolutionary theories of aging.
+\end{abstract}
+
+% =====================================================================================================
+\section{Introduction}
+
+Development builds a body to a precise plan. Afterwards, the body slowly loses that precision. This is
+puzzling because the same cells that built the body keep running. A system that has reached a target and
+keeps measuring its distance from it could, in principle, correct every small error; physiology calls
+this homeostasis. Why does the body not do this forever?
+
+Evolutionary theory gives a general answer. Natural selection acts strongly on traits that matter early in
+life and weakly on traits that matter only late, so nothing pushes evolution to maintain the body
+indefinitely \cite{medawar1952,williams1957,hamilton1966,kirkwood1977}. This explains why aging is allowed
+to happen, but not what the aging body is doing wrong.
+
+Pio-Lopez, Hartl and Levin \cite{pio2025} studied this in a computer model. They evolved artificial
+organisms made of cells on a grid. Each organism grows from an egg into a smiley face, and evolution
+scores it only at the end of development. Afterwards the face slowly falls apart. The authors interpreted
+this as aging caused by a ``loss of goal-directedness'': once the developmental goal is reached, the cells
+no longer have a goal to pursue.
+
+We asked a more specific question. In an organism that has reached its target, \emph{where is that target
+stored}, and can anything change it? A target can be kept in several ways. It can be kept in the same
+numbers that it controls; it can be kept in a separate record; or it can be computed afresh from
+something the organism cannot change. We found organisms of all three kinds, and they age differently
+(Table~\ref{tab:summary}). We also found a fourth way to lose the pattern that does not depend on where
+the target is stored: a slow process that is still running when selection stops.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{p{3.6cm}p{3.5cm}p{3.0cm}p{3.3cm}}
+\toprule
+Where the target is stored & What noise does & Ages? & Regrows lost parts?\\
+\midrule
+In the cells' current states (Section~\ref{sec:drift}) & moves the target itself & yes, gradually; lifetime $\propto 1/\text{noise}^2$ & no\\
+In a slow private record in each cell (Section~\ref{sec:record}) & undone unless it crosses a threshold & no, unless the record is noisy & only if the record survives\\
+Computed from the tissue's edge (Sections~\ref{sec:anchor},~\ref{sec:face}) & undone & no & yes, everything\\
+\bottomrule
+\end{tabular}
+\caption{Summary of the three cases. A fourth cause of decline, a slow internal process that keeps
+running after selection ends, is described in Section~\ref{sec:window}.}
+\label{tab:summary}
+\end{table}
+
+% =====================================================================================================
+\section{The model}
+\label{sec:model}
+
+\q{The organism.} An organism is a square grid of cells. Each cell holds four numbers, which we call its
+\emph{state}. Three of the numbers say how strongly the cell is each of three types. On the main target, a
+$16\times16$ smiley face, the types are \emph{background}, \emph{face} and \emph{organ}; the organs are
+two $2\times2$ eyes and a mouth (Figure~\ref{fig:repro}). A cell's type is whichever of its three type
+numbers is largest. The fourth number is a signal that neighbouring cells can read.
+
+\q{How cells behave.} At every time step, every cell carries out the same procedure. It reads the states of
+itself and its 8 neighbours. Each of these 9 states is passed through the first layer of a small neural
+network, and the 9 results are averaged; a cell's own state therefore makes up one ninth of what it sees.
+Because of the averaging, a cell cannot tell which neighbour sent which signal. In one set of experiments
+(Section~\ref{sec:face}) we instead placed the 9 results side by side, so that a cell knows which result
+came from the neighbour above, below, to the left, and so on; we call this \emph{directional sensing}.
+Outside the grid is a wall, which the cells see as a cell with all four numbers equal to zero. The rest
+of the network also keeps 8 internal numbers per cell that carry over from one step to the next, and it
+turns its input into four output numbers, each between $-1$ and $+1$. These are added to the cell's
+state. Then a random number drawn from a normal distribution with standard deviation $\xi$ (the
+\emph{noise}) is added to each of the four numbers. Finally each number is limited to the range $-3$ to
+$+3$:
+\begin{equation}
+\text{new state} = \text{limit to } [-3,3]\big(\text{old state} + \text{network output} + \text{noise}\big).
+\label{eq:update}
+\end{equation}
+The noise is $\xi = 0.125$ unless stated otherwise, as in \cite{pio2025}. Every cell uses the same network.
+
+\q{The genome and evolution.} An organism's genome consists of the starting states of all cells (the
+\emph{egg}) and the weights of the network. Each generation, 64 genomes are grown on several noisy trial
+runs and scored, and the best ones are used to produce the next generation with small random changes (a
+standard method called CMA-ES). We ran 1500--3000 generations. Two organisms with the same genome still
+differ, because the noise is random.
+
+\q{Scoring.} An organism earns one point for each cell of the correct type and loses one for each cell of
+the wrong type, plus one point for each step on which the whole pattern is correct. It is scored either at
+a fixed step (step 35 for the face) or, in the later experiments, at a step chosen at random within a
+window, for example between steps 40 and 150; the reason is given in Appendix~\ref{app:timers}. Nothing that
+happens after the scored step or window affects the score. The original scoring rule \cite{hartl2024,pio2025}
+also contains a penalty for steps on which no cell changes type; as written, it penalises holding a
+finished pattern. We discuss its effect in Appendix~\ref{app:scoring}.
+
+\q{Two settings.} We used two versions of the model.
+\begin{itemize}
+\item \textbf{The face} ($16\times16$). When evolution started from random genomes, it always got stuck
+  at a face without eyes or mouth. To obtain organisms with organs, we started evolution from eggs that
+  already roughly resembled the face (a \emph{head start}). Evolution remained free to change every number.
+  The resulting eggs were about 85\% correct, including the organs, so these organisms do not truly grow
+  their organs; development mostly cleans up the remaining errors. Section~\ref{sec:face} describes what
+  it took to grow the face from a blank egg.
+\item \textbf{The test bed} ($8\times8$). A simpler target: a background ring one cell wide, a body, and
+  one $2\times2$ organ in the centre. This is fast enough to evolve organisms from a \emph{blank egg}, in
+  which every cell starts with all four numbers equal to zero. Only the network is evolved, so the
+  organism must build the whole pattern itself.
+\end{itemize}
+
+\q{How we measured aging.} After evolution we let the best genome live for 1500 steps (in some tests
+20{,}000), 50 times with different noise. \emph{Retention} is the average score at the end of life
+divided by the average score just after development; 1 means no decline. A face organism \emph{solved
+development} if it scored at least 250 of 256 at step 35. To ask whether an organism corrects errors, we
+used a \emph{push test}: we changed some cells' numbers by a chosen amount, switched the noise off, and
+looked at where the cells settled. To measure how firmly a cell is an organ cell, we use its \emph{organ
+margin}: its organ number minus the larger of its other two type numbers. A margin of $+6$ is the
+largest possible; below 0 the cell is no longer an organ cell.
+
+% =====================================================================================================
+\section{Results}
+
+\subsection{The face falls apart after development}
+\label{sec:repro}
+
+We evolved 10 face organisms with a head start and ran each for 1500 steps. Six of the 10 solved
+development; averaged over all 10, retention was 0.50. The organisms build the face by about step 20, and
+it then declines (Figure~\ref{fig:repro}). In 4 of the 6 that solved development, the eyes and mouth
+disappear one by one, typically between steps 300 and 600, while the round outline of the face survives;
+by step 1500, 95--98\% of organ cells have become face cells. This reproduces Figure~4 of \cite{pio2025}.
+In the other 2, organ cells are lost and, at the same time, organ cells appear scattered across the face.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_reproduction.png}
+\caption{A face organism (head start) over 50 lives. Rows: four of the 50 lives (best, two typical, worst)
+at different times. Plot: score of every life. The organs disappear; the outline of the face stays.}
+\label{fig:repro}
+\end{figure}
+
+% -----------------------------------------------------------------------------------------------------
+\subsection{When the target is stored in the cells' own states, noise moves the target}
+\label{sec:drift}
+
+\q{Is the decline caused by noise?} We ran the same organisms with noise until step 35 and without noise
+afterwards. All six organisms that solved development then kept every organ for all 1500 steps
+(Figure~\ref{fig:mechanism}A). With less noise they aged more slowly, and with more noise faster. So in
+these organisms the decline is caused by noise.
+
+\q{Do cells push back?} If the cells corrected errors, an organ cell whose margin had been lowered by
+noise would return to its original margin once the noise stopped. We saved copies of noisy organisms every
+10 steps and ran each copy for 100 further steps without noise. The margin stayed exactly where the noise
+had left it, in all six organisms (Figure~\ref{fig:mechanism}C): a cell at margin 2.7 stays at 2.7, and a
+cell pushed down to 1.0 stays at 1.0. Pushing one eye cell, or all cells at once, to any chosen value gave
+the same answer: the cells settled where they were pushed, and kept 100--120\% of the push
+(Figure~\ref{fig:mt}A, B).
+
+\q{What this means.} After development, each cell has a whole range of states in which it is at rest:
+the network's output there is close to zero, so nothing changes. A cell knocked from one resting state to a
+nearby one is again at rest. Nothing records which of these states is the intended one. The target, in
+other words, is stored only in the cells' current states, which are exactly what the noise changes. In the
+language of dynamical systems, the adult sits on a continuous family of fixed points, a direction in which
+there is no restoring force.
+
+Each noise kick therefore moves the margin a little, up or down at random, and nothing moves it back: a
+\emph{random walk}. When the margin of an organ cell wanders below zero, the cell stops being an organ
+cell; its neighbours, which now see one fewer organ cell, follow within about 20 steps, and the organ is
+gone.
+
+\q{The target itself moves.} To see this directly, at each age we copied a noisy organism and let the copy
+settle without noise. The pattern the copy settles to is the pattern the organism would hold at that age if
+the noise stopped: its current target. In all six organisms this target moved steadily over the lifetime
+(Figure~\ref{fig:mt}C). By step 1500, only 42--89\% of cells in the target were still of the correct type
+(Figure~\ref{fig:mt}D), and the eyes and mouth were missing from the target before they were missing from
+the noisy organism itself. The changes were scattered from cell to cell. In five of the six organisms,
+moving one cell did not move its neighbours' resting states (Figure~\ref{fig:mt}E); each cell's target
+wanders on its own.
+
+\q{A check: lifetime and noise.} A random walk needs a predictable time to cover a given distance: if each
+step is twice as large, the time drops by a factor of four. Lifetime should therefore be proportional to
+$1/\xi^2$. In the five organisms where we could measure the time until half the organs were lost at two
+noise levels ($\xi = 0.125$ and $0.2$), lifetime $\times\, \xi^2$ was nearly the same at both levels
+(between 5.7 and 11.2; Figure~\ref{fig:mechanism}B), as predicted.
+
+\q{Why these organisms do not correct errors.} Their organs were already in the egg, so the network never
+had to build or hold them, and evolution only scored step 35. Drift takes hundreds of steps to do damage,
+so it was invisible to selection. A correcting adult is possible in this model: the organisms of
+Sections~\ref{sec:record} and~\ref{sec:anchor} correct the same kind of change.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_mechanism.png}
+\caption{Face organisms with a head start. (A) One organism with different noise levels after development
+(black: no noise). (B) Time until half the organs are lost, at two noise levels, for six organisms;
+dashed lines: lifetime proportional to $1/\xi^2$. (C) Each point is one organ at one moment of a noisy
+life: its margin then ($x$) and after 100 further noise-free steps ($y$). Points on the dashed line mean
+that the change made by the noise was kept.}
+\label{fig:mechanism}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_map_territory_all.png}
+\caption{Where pushed cells settle, and how the target moves. Orange: head-start face organisms (6 that
+solved development); blue: memory organisms (Section~\ref{sec:record}); green: organisms built from a blank
+egg with a fading guidance signal (Appendix~\ref{app:fade}). (A) One eye cell pushed to the margin on the
+$x$ axis; its margin after 200 noise-free steps. Dashed: settles where pushed. (B) All cells pushed in a
+random direction; fraction of the push remaining. (C, D) The resting pattern at each age (a noisy organism
+copied and allowed to settle without noise): how far it has moved, and how much of it is correct. (E)
+Effect of pushing one organ cell on its 8 neighbours' resting states.}
+\label{fig:mt}
+\end{figure}
+
+% -----------------------------------------------------------------------------------------------------
+\subsection{A separate record in each cell stops the drift, at a cost}
+\label{sec:record}
+
+\q{The memory.} If the problem is that the target is stored only in the noisy state, a separate record
+should help. We gave each cell a \emph{memory}: four extra numbers that follow the cell's own state
+slowly. At every step the memory moves 2\% of the way toward the current state,
+\begin{equation}
+\text{memory} \leftarrow \text{memory} + 0.02\,(\text{state} - \text{memory}).
+\label{eq:memory}
+\end{equation}
+The network of that cell reads its memory as an extra input. Neighbours cannot see it, and the network
+cannot write to it directly. In these face organisms the memory starts equal to the egg; we return to this
+below. We evolved 10 memory organisms with exactly the same procedure and random seeds as the 10 organisms
+of Section~\ref{sec:repro}.
+
+\q{The memory stops aging.} All 10 memory organisms solved development and kept a near-perfect face for
+the whole lifetime (retention 0.995, against 0.50; Table~\ref{tab:main}). A noisy memory, receiving as much
+noise as the state, worked as well (0.996). Two controls show what matters. An extra fifth state number
+that receives no noise, but that neighbours can see and the network can rewrite at every step, did not
+help (0.63). Replacing the hard limit at $\pm3$ by a gradual one did not remove the protection. So the
+record does not have to be noise-free; it has to be separate from the state that it governs
+(Appendix~\ref{app:controls}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Variant & solved & retention [95\% range] & differs from control? & organs left\\
+\midrule
+control (no memory) & 6 of 10 & 0.50 [0.21, 0.77] & -- & 17\%\\
+extra noise-free state number & 6 of 10 & 0.63 [0.43, 0.80] & no ($p=0.50$) & 7\%\\
+memory with noise & 10 of 10 & 0.996 [0.989, 1.000] & yes ($p<0.001$) & 98\%\\
+memory & 10 of 10 & 0.995 [0.986, 1.000] & yes ($p<0.001$) & 100\%\\
+\bottomrule
+\end{tabular}
+\caption{Face organisms with a head start, 10 per variant, 50 lives each, 1500 steps. The 95\% range shows
+how much the average could vary given only ten organisms; $p$ is the probability of a difference this large
+arising by chance if the variant had no effect.}
+\label{tab:main}
+\end{table}
+
+\q{Why the memory does not drift along with the state.} The memory follows the state, so one might expect
+it simply to drift with it. It does not, because evolution made the cells respond to the memory with a
+threshold. We set one organ cell's memory to a fixed value and watched its state. If the memory's organ
+number was above a threshold, the cell drove its organ number all the way to $+3$; if below, all the way to
+$-3$; nothing in between (in one organism the threshold was at $-1.75$, in a noisy-memory organism at
+$-4.25$). Lowering both the state and the memory of every organ cell by the same amount $\delta$ was undone
+completely for any $\delta$ up to 3 (Figure~\ref{fig:switch}). Small changes to the memory therefore have no
+effect on the cell, and the cell's state, held at $+3$, pulls the memory back. The cell and its memory form
+a loop with two stable settings, organ and not organ. Only a change large enough to cross the threshold
+switches the cell. We did not build this threshold in; evolution produced it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{fig_switch.png}
+\caption{Memory organisms. The organ number of every organ cell was lowered by $\delta$ in both state and
+memory, then the noise was switched off. Left: fraction of the change undone after 300 steps. Right:
+fraction of organ cells still of organ type. Thin lines: individual organisms.}
+\label{fig:switch}
+\end{figure}
+
+\q{A noisier record brings aging back.} We evolved memory organisms whose memory received increasing
+noise, kept for life. Retention fell from 1.00 (memory noise 0 and 0.125) to 0.96, 0.84 and 0.57 (memory noise
+0.25, 0.5 and 1), the last about as low as without memory (Figure~\ref{fig:graded}). Over 20{,}000 steps, organisms with a
+noise-free record kept their organs throughout, even at six times the normal noise, whereas organisms with a
+noisy record lost them over thousands of steps, either by cells switching type all at once when their memory
+wandered past the threshold, or by gradual drift as in organisms without memory (Appendix~\ref{app:controls}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{fig_graded.png}
+\caption{Retention of memory organisms evolved and living with different amounts of noise on the memory.
+Dots: organisms (filled: solved development). Bars: averages over those that solved development. Dashed:
+organisms without memory, same random seeds.}
+\label{fig:graded}
+\end{figure}
+
+\q{The cost: no regrowth.} Each cell's record exists only in that cell. If we erased an eye's state at step
+200, the eye always regrew from the memory. If we erased its state and its memory, it never regrew
+(Figure~\ref{fig:damage}). A patch of face cells set to organ, in state and memory, persisted in most
+organisms. None of 20 memory organisms was both stable and able to regrow a fully erased organ, at any level
+of memory noise (Appendix~\ref{app:controls}). Evolving with an organ erased during development, to reward
+regrowth directly, did not produce regrowth either.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_snap_damage.png}
+\caption{Damage at step 200 (white box), then a normal noisy life. Row 1: an organism without memory, one
+eye erased. Rows 2--4: a memory organism; the eye's state erased; the eye's state and memory erased; a
+$2\times2$ patch of face cells set to organ in state and memory.}
+\label{fig:damage}
+\end{figure}
+
+\q{Is the memory just a copy of the head start?} In these face organisms the memory starts equal to the egg,
+which already contains most of the face. During development it is therefore partly a fading copy of the
+target supplied from outside. To remove this, we repeated the experiment with a blank egg and a memory that
+starts at zero, so that the memory can only ever hold what the cell itself has been (Appendix~\ref{app:fade}).
+All 10 such organisms developed and kept their pattern for 20{,}000 steps, and disconnecting the memory
+after development destroyed the organs in 6 of them. A record written entirely by the cell itself
+therefore also works.
+
+% -----------------------------------------------------------------------------------------------------
+\subsection{An organism built from a blank egg computes its target from the tissue's edge}
+\label{sec:anchor}
+
+\q{The organism.} In the test bed, with a blank egg and scoring at a random step between 40 and 150, we
+evolved 10 organisms without memory. Two built the organ and kept it; we focus on the one that did so most
+cleanly (s68). It builds the full pattern by step 5 and keeps it unchanged at least until step 20{,}000
+(Figures~\ref{fig:window} and~\ref{fig:s68}).
+
+\q{What it computes.} Each cell's type depends on its distance from the wall: the outermost ring of cells
+becomes background, the next two rings become body, and every cell further in becomes organ. We found this
+by running the same network on grids of other sizes, from $5\times5$ to $16\times16$, starting from a blank
+egg (Figure~\ref{fig:s68}, bottom). On every grid it made a background ring one cell wide and a body band
+two cells wide, and filled whatever remained with organ; grids of $6\times6$ or smaller, which have no fourth ring
+of cells, got no organ. The rule measures absolute distance; it does not scale the pattern
+to the size of the grid.
+
+\q{It repairs any damage.} We damaged adults at step 200 and continued their noisy lives
+(Figure~\ref{fig:s68}, top). In every case the pattern returned to 100\% correct: an organ whose state and
+internal numbers were erased regrew within about 50 steps; an organ turned into body, or an extra organ
+added, was corrected within about 10 steps; half of the tissue erased recovered within about 10 steps; the
+whole tissue erased back to a blank egg rebuilt itself in 5 steps; and the whole tissue set to random states
+recovered within about 50 steps. Erasing only the cells' 8 internal numbers, or only their type numbers, was
+also undone, and erasing the signal number had no effect.
+
+\q{It tolerates much more noise than it evolved with.} After 3000 steps, at least 98\% of cells were
+correct at noise up to 0.5 (four times the noise used in evolution), and at least 99\% of organ cells were
+present at noise up to 1.0 (eight times).
+
+\q{Where its target is stored.} Not in any cell: wiping any part of any cell is repaired. The target exists
+only as the rule (``type depends on distance from the wall'') together with the wall itself. The wall is not
+affected by noise, and every cell's correct type can always be worked out again from its neighbours. Noise
+can move a cell, but it cannot move the target.
+
+\q{The result does not depend on how ties are read.} Most of s68's type numbers sit exactly at $+3$ or
+$-3$, so two of them are often equal, and our program reads a tie as the first of the tied types
+(Appendix~\ref{app:ties}). We therefore repeated the evolution (20 seeds, same settings) with a stricter
+reading, in which a cell whose two largest type numbers differ by less than 0.001 has no type and counts as
+wrong. Four of the 20 built the organ. Two of them (s62, s67) behaved like s68: they kept the organ for 1500
+steps, rebuilt the whole pattern within about 10 steps after the entire tissue was erased, kept at least 89\% of
+organ cells at six times the noise they evolved with, and placed organ cells by distance from the wall
+(Figure~\ref{fig:tie}).
+
+\q{Two other blank-egg organisms age.} The other two (s60, s73) kept the organ through the scored window and
+then lost it under noise: 47\% and 23\% of organ cells were left at step 1500, against about 85\% and 89\% with
+the noise switched off after step 150. An organ turned into body stayed body. Growing from a blank egg therefore
+makes an anchored target possible but does not guarantee it: these two organisms age by noise without any head
+start.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{fig_s68.png}
+\caption{The blank-egg organism s68. Top: damage applied at step 200 (columns: the damaged tissue, then 1--50
+steps later; noise 0.125). Bottom, left to right: recovery from each kind of damage (mean of 50 lives);
+fraction correct after 3000 steps at different noise levels (dotted: a second organism, s61); the same
+network on grids of other sizes, grown from a blank egg; the adult's mean type numbers for each kind of
+cell.}
+\label{fig:s68}
+\end{figure}
+
+% -----------------------------------------------------------------------------------------------------
+\subsection{Growing the full face from a blank egg}
+\label{sec:face}
+
+\q{Question.} The anchored organisms above grow a simple pattern: one central organ on an $8\times8$ grid. Is
+the result specific to that pattern? We asked whether organisms can grow the full $16\times16$ face, with two
+eyes and a mouth, from a blank egg, and whether those that do keep it.
+
+\q{What was needed.} Starting from a blank egg with the settings of Section~\ref{sec:model}, evolution always
+stopped at a face-shaped region with no organs, about 92\% correct. Making the network two or four times larger,
+or the population four times larger, did not change this (Appendix~\ref{app:face}). Three changes were needed:
+\begin{enumerate}
+\item \textbf{A score that counts each cell type equally.} The face has 156 face cells, 80 background cells and
+  only 20 organ cells, so under the original score a face with no organs loses only 20 of 256 points. We
+  instead scored the fraction of cells of each type that are correct, averaged over the three types (the
+  \emph{balanced score}). A face with no organs then loses one third of the score.
+\item \textbf{Directional sensing} (Section~\ref{sec:model}). With averaged inputs, the balanced score produced
+  organs only as a square ring at a fixed distance from the wall, because distance from the wall is the only
+  position a cell can measure that way. With directional sensing, cells can also distinguish up from down.
+  Giving averaging cells a fixed input that tells them their height did not have the same effect.
+\item \textbf{A second stage with a stricter score.} Under the balanced score, every organism made the eyes as
+  one horizontal bar, including the 8 face cells between the eyes. Removing the bar gains less than 1\% of the
+  balanced score, which is smaller than the random variation between two scorings of the same genome. We
+  therefore continued evolution from these organisms under a second score: for each cell type, the number of
+  cells that are of that type both in the organism and in the target, divided by the number that are of that
+  type in either (the \emph{overlap}), averaged over the three types. Organ cells in the wrong place lower the
+  overlap much more than they lower the balanced score. In this stage the score was also averaged over every
+  step from 40 to 150, instead of being taken at one random step, which reduced the variation between scorings
+  by a factor of 2.5. Used from the start, the overlap score failed: 7 of 8 organisms never formed organs,
+  because it gives almost no credit for organs that are not yet in the right place.
+\end{enumerate}
+
+\q{What we did.} We evolved 8 organisms (seeds 84--91) for 3000 generations with a blank egg, directional sensing
+and the balanced score, scored at a random step between 40 and 150. We then continued each for 1500 generations
+under the overlap score, averaged over steps 40--150, starting from its evolved genome with small random changes
+(step size 0.1). We ran each organism 30 times for 1500 steps with noise. To check the eyes, we grew each
+organism once without noise and counted organ cells among the 8 face cells between the eyes.
+
+\q{All of them grow a face-like pattern and none of them ages.} After the first stage, all 8 organisms built eyes
+and mouth regions by step 40, with 79--91\% of cells correct (Figure~\ref{fig:facestage}). Between the eyes, 4 to
+8 of the 8 cells were organ. After the second stage, 3 of the 8 had opened the gap between the eyes (1, 1 and 2
+organ cells left) and the best organism (s85) was 93\% correct. In all 20 organisms tested (8 after the first
+stage, 8 after the second, and 4 from a second-stage run with a smaller step size), the fraction of cells correct
+at step 1500 was within 0.01 of its value at step 100. None of them aged.
+
+\q{The best organism repairs any damage.} s85 grows two separate eyes and a mouth with upturned corners
+(Figure~\ref{fig:faces85}). Its remaining errors are one missing cell of the left eye, one extra organ cell beside
+the mouth, and an outline that is too square at the top and bottom. We damaged it at step 200 as in
+Section~\ref{sec:anchor}. When the organs were erased, turned into face, or given an extra organ patch, when the
+left half of the tissue was erased, and when the whole tissue was erased back to a blank egg, it returned to 93\%
+correct within about 50 steps. From a tissue set to random states it returned to 81\%. It kept 92\% of its organ
+cells after 3000 steps at the noise it evolved with and 89\% at twice that noise, but only 62\% at four times. It
+therefore tolerates less extra noise than the first-stage organisms, which kept at least 89\% of organ cells at
+four times the noise (Appendix~\ref{app:face}).
+
+\q{Where its target is stored.} We grew s85 from a blank egg on grids of other sizes. On $14\times14$ it made an
+almost exact smaller face. On $20\times20$ and $24\times24$ it put the eyes near the top corners and the mouth near
+the bottom, so the eyes moved apart as the grid grew. The first-stage organisms instead repeated their bars, spaced
+4--5 rows apart, so larger grids got more bars (Appendix~\ref{app:face}). So s85 places its organs relative to the walls in both
+directions, not at a fixed distance from one wall. As in the test bed, its target is computed from the walls; no
+cell keeps a copy, and erasing any cells is repaired.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_face_stage.png}
+\caption{Growing the $16\times16$ face from a blank egg (directional sensing; scored between steps 40 and 150).
+Top: fraction of cells correct at step 100 (filled) and step 1500 (open), mean of 30 lives, one dot per organism.
+Left column: after 3000 generations under the balanced score. Middle: after a further 1500 generations under the
+overlap score averaged over steps 40--150 (step size 0.1). Right: the same with step size 0.05, four seeds.
+Bottom: one life each of the best organism in each group, from the blank egg (step 0) to step 1500.}
+\label{fig:facestage}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{fig_face_s85.png}
+\caption{The best face organism, s85. Top: damage applied at step 200 (columns: the damaged tissue, then 1--300
+steps later; noise 0.125). Middle, left to right: fraction of cells correct after each kind of damage (mean of 50
+lives; colours as in the row labels); fraction of organ cells present after 3000 steps at each noise level (the
+dotted line marks the noise used in evolution); fraction of all cells correct after 3000 steps. Bottom: s85 grown
+from a blank egg on grids of other sizes, step 300.}
+\label{fig:faces85}
+\end{figure}
+
+% -----------------------------------------------------------------------------------------------------
+\subsection{A slow process still running when selection ends}
+\label{sec:window}
+
+\q{Question.} In the experiments above, selection acted only during a window. Is the end of the window
+itself visible in what happens afterwards?
+
+\q{What we did.} In the test bed, with a blank egg, we evolved 10 organisms with a memory starting at zero
+and 10 without, scored at a random step between 40 and 150, so that an organism had to build its pattern by
+step 40 and keep it until step 150. Afterwards we ran each for 1500 steps with noise, with the noise
+switched off after step 150, and with the memory frozen at its value at step 150.
+
+\q{What we found.} Development was hard to evolve under this scoring: only three organisms built the organ and
+kept it through the window (Figure~\ref{fig:window}). The two without memory (s61, s68) kept it for life. The
+memory organism (s64) held the organ through the window and lost it as soon as the window ended: 87\% of
+organ cells at step 40, 71\% at step 150, none by step 300. It lost it almost as fast with the noise
+switched off, so noise was not the cause. Freezing the memory at step 150 slowed the loss and the organism
+settled at about 35\% of organ cells; disconnecting the memory input at step 100 kept about 90\% until step 1500.
+The memory itself, which keeps changing, destroyed the organ.
+
+The memory changes slowly by design: starting from zero and closing 2\% of the remaining gap each step, it
+has covered 55\% of the distance to the cell's state by step 40 and 95\% by step 150, and it keeps
+changing after that. With a shorter window (steps 30--40) the same happened more often: four of six memory
+organisms that developed lost their pattern from about step 100, with or without noise, and freezing the
+memory at step 40 rescued two of them completely and two partly (Appendix~\ref{app:short}).
+
+\q{What this means.} Selection shaped what the organism does inside the window, and nothing constrained the
+slow variable afterwards. The variable that helped build the pattern kept changing and took the organism
+out of the region of states that evolution had tested. This is a second, separate way of losing the
+pattern: it needs neither noise nor a poorly stored target.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_g8repro_life.png}
+\caption{Test bed, blank egg, scored at a random step between 40 and 150 (shaded). Organisms that built the
+organ during the scored window. Top: one life each. Bottom: fraction of organ cells present, mean of 50
+lives, with noise kept on, with noise switched off after step 150, and (memory organism only) with the memory
+frozen at step 150 (solid) or updating normally (dotted).}
+\label{fig:window}
+\end{figure}
+
+% =====================================================================================================
+\section{Discussion}
+
+\subsection{The main result: aging depends on where the target is stored}
+
+In these organisms, the question ``why does the adult not keep correcting errors?'' has a concrete answer:
+it depends on where the target is stored relative to the noise (Table~\ref{tab:summary}). When the target is
+stored in the same numbers that it governs, noise moves the target, and the adult drifts. When it is stored
+in a separate per-cell record that cells read through a threshold, small errors are undone, but the record
+is a single copy and cannot restore itself. When it is computed afresh from something noise cannot change,
+here the edge of the tissue, errors of any size are undone. The same held on the full face: organisms that grew it from a blank egg did
+not age, and the best one placed its organs relative to the walls and regrew them after any damage.
+Separately, any slow variable that selection no longer constrains can carry the organism away from its pattern.
+
+\subsection{Connections to the literature}
+
+\q{Drift on a continuum of resting states.} A continuous family of fixed points is a well-studied object in
+neuroscience. A neural integrator or working-memory network that stores a value along a line of fixed
+points must have precisely tuned feedback \cite{seung1996}, and noise makes the stored value diffuse along
+the line, so the memory degrades over time \cite{burak2012}. Our head-start adults are such systems, and the
+$1/\xi^2$ lifetime is the standard random-walk consequence. In aging biology, epigenetic changes accumulate
+randomly from a shared starting state: identical twins diverge with age \cite{fraga2005}, accumulating
+random variation alone is sufficient to build aging clocks \cite{meyer2024}, and single cells show
+stochastic epigenetic change \cite{tarkhov2024} and transcriptional ``fate drift'' \cite{enge2017}. Not all
+tissues show increasing noise, however \cite{ibanez2022}, so drift of this kind describes one regime rather
+than all of aging. Pio-Lopez et al.\ \cite{pio2025} describe noise as accelerating aging rather than causing it;
+in our re-implementation, the decline of head-start organisms was caused by noise (Section~\ref{sec:relation}).
+
+\q{A per-cell record.} The threshold response of memory organisms is a bistable switch of the kind that
+underlies epigenetic cell memory. Positive feedback between chromatin modifications can hold a gene in one
+of two states despite noise \cite{dodd2007}; cell types can be understood as attractors of gene networks
+\cite{kauffman1969,huang2005}, and the step from a continuum to a switch is a bifurcation in Waddington's
+landscape \cite{waddington1957,ferrell2012}. For such switches, theory predicts that the time to a random
+switch grows exponentially as noise falls \cite{kramers1940,aurell2002}, in contrast to the $1/\xi^2$ of drift.
+This is consistent with our observation that noise-free-record organisms showed no losses over 20{,}000 steps,
+although we have not measured the exponential law directly. The noisy-record organisms that lost
+cells by sudden permanent switches resemble Polycomb silencing, in which each gene copy switches all at once
+and the tissue's memory is the fraction of cells switched \cite{angel2011}.
+
+The memory also corresponds to the ``backup copy'' of the information theory of aging
+\cite{lu2023itoa,yang2023}: cells are proposed to keep a record of youthful epigenetic information, partly in DNA
+methylation, that reprogramming can use to restore cell identity \cite{lu2020}. That record is per cell, like
+our memory. Our results add two points that, as far as we know, have not been addressed: a cell whose state
+and record are both damaged cannot be restored by reading its record, and a record that is itself noisy, or
+that keeps changing, brings aging back. Durant et al.\ \cite{durant2017} showed that the stored target body
+plan of planarians can be rewritten by a brief bioelectric perturbation; a stored target can be edited, and
+for the same reason it can be corrupted. Biology also has a remedy that our single-copy record lacks:
+redundancy, both within a cell \cite{dodd2007} and across neighbouring cells that maintain a shared identity
+\cite{gurdon1988}.
+
+\q{A target computed from the edge.} The blank-egg organism is close to a literal instance of positional
+information \cite{wolpert1969}: cells read their position relative to a boundary and interpret it with
+thresholds. Wolpert later asked how positional information is set up, recorded and interpreted
+\cite{wolpert2011}; in our organism it is not recorded at all, but recomputed at every step from the boundary by
+cell-to-cell signalling. Boundaries act as organisers of positional information in models of limb
+development \cite{meinhardt1983}. The test-bed organism's fixed-width bands, which do not scale with the size of
+the grid, match what simple boundary-driven models produce. The best face organism behaved differently: it placed
+its eyes near the top corners and its mouth near the bottom on every grid size, so its pattern stretched with the
+tissue, closer to the proportional scaling of many embryos \cite{benzvi2010}. Its large tolerance of noise beyond what it evolved with fits the finding that robustness
+can arise as a by-product of developmental networks \cite{siegal2002}.
+
+In biology, regeneration and negligible aging go together. Hydra shows constant low mortality over decades
+\cite{schaible2015}, newts regenerate their lenses repeatedly without decline \cite{eguchi2011}, and in sexual
+planarians, which do age, regeneration rejuvenates tissues throughout the body \cite{dai2025}. Biology
+attributes this to cell renewal and repair rather than to an unchangeable reference, and real positional
+references are themselves living tissue \cite{sahu2017}. Our organism shows that in principle a target that
+is recomputed from a fixed reference gives both stability and unlimited repair; whether biological
+references themselves age is an open question.
+
+\q{The end of selection.} Classical theory holds that senescence begins where the force of selection falls
+\cite{medawar1952,hamilton1966}. Our scoring window makes that fall sudden and controllable, and in the
+memory organism decline began when the window ended. The mechanism is not the accumulation of harmful
+late-acting mutations; it is a process that helped development and kept running afterwards. This matches the
+developmental theory of aging, in which processes ``optimized for early-life function'' continue to
+``run-on'' in late life because selection is too weak to stop them \cite{maklakov2019}, and Blagosklonny's
+``quasi-program'' \cite{blagosklonny2006,blagosklonny2013}. De Magalhães distinguishes such regulated
+processes from random damage \cite{demagalhaes2012}; our drift (Section~\ref{sec:drift}) and run-on
+(Section~\ref{sec:window}) are examples of each. Lind et al.\ \cite{lind2021} extended lifespan by switching
+genes down in adults; freezing the memory after the window is the corresponding experiment here, and it slowed
+the decline. Because the run-on is not adaptive, ``quasi-programmed'' rather than ``programmed'' is the right
+term \cite{kowald2016}.
+
+\q{Neural cellular automata.} Our results agree with what is known about trained neural cellular automata.
+Patterns trained only to grow become unstable over longer times, persistence appears when training makes the
+target an attractor, and strong regeneration appears when damage is part of training \cite{mordvintsev2020}. Our
+blank-egg organisms regrew from damage they never encountered during evolution, because every damaged state
+lies within the reach of the same rule. Growing a complex pattern from a blank egg was hard to evolve: on the
+face, organisms needed to sense the direction of each neighbour and a score that first rewarded organs at all and
+then rewarded their exact placement (Section~\ref{sec:face}). Evolved organisms also exploited the scoring rule, producing
+patterns that are correct only at the scored step (Appendix~\ref{app:timers}), a familiar outcome of
+artificial evolution \cite{lehman2020}.
+
+\subsection{Relation to Pio-Lopez, Hartl and Levin}
+\label{sec:relation}
+
+We agree that aging in these organisms follows from the absence of selection after development
+\cite{pio2025}, and our blank-egg organism supports their view that an organism with a maintained, regenerative
+goal need not age. We differ in two ways. First, ``loss of goal-directedness'' combines several different
+mechanisms that behave differently: drift of a target stored in the states, failure of a stored record, and
+the run-on of slow processes. Second, they report that aging occurs even without noise. Our head-start
+organisms did not decline without noise. Two noise-free causes did appear in our experiments: the run-on of
+slow variables (Section~\ref{sec:window}), and the stagnation penalty in the scoring rule as written, which
+in a faithful re-implementation produced organisms that left the pattern immediately after the scored step,
+with or without noise (Appendix~\ref{app:scoring}). Which of these applies to their organisms depends on
+details not stated in their paper: the form and weights of the scoring rule, and how much of the face their
+evolved eggs contain.
+
+\subsection{Predictions and next experiments}
+\begin{enumerate}
+\item \textbf{Drift versus switching.} Drift predicts lifetime $\propto \xi^{-2}$; a switch predicts
+  $\log(\text{lifetime})$ proportional to $1/\xi^2$. Measuring both in the same organisms would separate
+  the two cleanly.
+\item \textbf{A shared record.} A memory averaged over neighbouring cells should combine the stability of the
+  record with the ability to restore an erased cell.
+\item \textbf{An ageing reference.} Letting the wall itself drift slowly would test whether a computed target
+  ages when its reference does.
+\item \textbf{Clamping after the window.} Freezing slow variables after the scored window should prevent run-on
+  decline at no cost to development.
+\end{enumerate}
+
+\subsection{Limitations}
+\begin{enumerate}
+\item The face organisms of Sections~\ref{sec:repro}--\ref{sec:record} had a head start and do not truly grow
+  their organs. Most blank-egg results use a simpler $8\times8$ pattern. On the $16\times16$ face, blank-egg
+  organisms needed directional sensing and a two-stage score (Section~\ref{sec:face}), and the best adult is
+  93\% correct, not exact.
+\item Group sizes are small (4--10 organisms), and several blank-egg results rest on few organisms (2--4 that
+  developed per group). Only one face organism grew two clearly separate eyes.
+\item Many stable organisms hold type numbers exactly at the limits, and ties between them are read as the
+  first type (Appendix~\ref{app:ties}). For the blank-egg result we repeated the evolution with ties counted
+  as wrong, and it held (Section~\ref{sec:anchor}); the face organisms of Section~\ref{sec:face} were evolved
+  this way from the start. We did not repeat the memory experiments with the stricter reading.
+\item With the original model's exact settings, we could not evolve a face with organs (Appendix~\ref{app:scoring}).
+\item Cells' states are bounded. Real gene expression is also bounded, but this is an assumption.
+\end{enumerate}
+
+\section*{Code}
+The code (Python and NumPy, with an optional PyTorch version of the model) and the evolved genomes reproduce
+every result and figure in this paper. Repository: \url{https://github.com/gafomarj/nca-aging}.
+
+% =====================================================================================================
+\appendix
+
+\section{The scoring rule as written, and a faithful re-implementation}
+\label{app:scoring}
+
+The scoring rule of \cite{hartl2024,pio2025} is
+\begin{equation}
+\text{score} = (n_{\text{correct}} - n_{\text{wrong}}) + r_T\, n_T - r_S\, n_S,
+\end{equation}
+where $n_T$ counts steps on which the whole pattern was correct and $n_S$ steps on which no cell changed type.
+\cite{hartl2024} describes the last term as a penalty for ``stagnation of a suboptimal pattern'', but as written
+it counts every unchanged step, including steps on which the pattern is correct. With the weights of
+\cite{hartl2024} ($r_T = 0.25$, $r_S = 0.5$), each step of holding a correct pattern changes the score by $-0.25$.
+\cite{pio2025} does not give its weights. Our face organisms used $r_T = 1$, so holding a correct pattern gains
+0.5 per step.
+
+We re-implemented the original model exactly as described in \cite{hartl2024} (network design, redundant
+controllers, edge handling, 96 genomes per generation scored on 8 runs, 2000 generations) and evolved organisms on
+the $8\times8$ Czech flag of \cite{hartl2024}. All four organisms scored by the rule as written showed the correct
+flag only at or around the scored step, mostly on alternate steps, and then stayed at 66--74\% correct, with or
+without noise. All six scored with the penalty only while the pattern was wrong held the flag for 1500 steps
+(Figure~\ref{fig:flag}). On the face with $r_T = 0.25$, the rule as written produced organisms that alternated
+between two patterns from step to step (Figure~\ref{fig:scoring}). With the original settings, none of 8 face
+organisms formed eyes or a mouth.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_flag.png}
+\caption{Faithful re-implementation on the Czech flag. Top two rows: scoring rule as written; bottom two: penalty
+only while wrong. Right: fraction correct, 20 lives, noise kept (solid) or switched off after step 25 (dotted).}
+\label{fig:flag}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_scoring.png}
+\caption{Face organisms evolved with three scoring rules, 6 per rule. Top: every step from 30 to 60 (red: the scored
+step); a zigzag means the pattern alternates. Bottom: the whole life; dotted: noise off after step 35.}
+\label{fig:scoring}
+\end{figure}
+
+\section{Timers, and why we score at a random step}
+\label{app:timers}
+
+When an organism is scored at a single fixed step, evolution can produce organisms that show the pattern only at
+that step. In the test bed scored at step 35, two of six organisms that scored well did this; in the
+fading-signal experiment (Appendix~\ref{app:fade}), one organism rebuilt its organs exactly for the scored step
+and lost them otherwise; and one organism scored over the window 40--150 showed its organ only on every
+second step. Scoring each trial run at a random step within a window penalises such organisms (in one case
+the score fell from 71 to 35) while leaving organisms that hold the pattern unaffected.
+
+\section{Controls for the memory result}
+\label{app:controls}
+
+\begin{itemize}
+\item \textbf{Egg copy.} Cells that can read a permanent, noise-free copy of their own egg also stopped aging
+  (retention 1.000, 10 of 10 solved). Removing the copy after development destroyed the organs within 4--8 steps.
+\item \textbf{Extra noise-free state number.} Did not help (retention 0.63). Unlike the memory, it is part of the
+  state: neighbours see it and the network can overwrite it at every step.
+\item \textbf{Gradual limit.} Each state number shrinks by a third at every step before the network output is added,
+  instead of being cut off at $\pm3$. All 10 memory organisms kept a perfect face. Organisms without memory under
+  this limit almost never formed organs (1 of 10 after 3000 generations), so we could not compare them.
+\item \textbf{Regrowth and memory noise.} Extra memory noise allowed an erased eye to regrow only once the whole face
+  was already falling apart (Figure~\ref{fig:tradeoff}).
+\end{itemize}
+
+\q{Long lives.} Over 20{,}000 steps (Figure~\ref{fig:flips}), memory organisms with a noise-free record, and
+organisms built from a blank egg with a fading signal (Appendix~\ref{app:fade}), kept their organs throughout,
+even at six times the normal noise; the few cells that changed type mostly changed back. With a noisy record,
+organisms lost their organs over thousands of steps, in one of two ways. In organisms whose cells held their
+state at $+3$, a cell stayed at its largest margin until its noisy memory wandered past the threshold, then
+switched type at once and never switched back, because its memory then settled on the new type. In the others,
+margins fell gradually and cells flickered between types, as in the organisms without memory.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_flips.png}
+\caption{Lives of 20{,}000 steps. Top rows: fraction of organ cells present (each line one organism, mean of
+20 lives). Bottom left: cells of the wrong type at different noise levels, early (dashed) and late (solid)
+in life; the two are nearly equal, so wrong cells do not accumulate. Bottom right: each dot is one
+organism; $x$: fraction of type changes where the cell was still at its largest margin 50 steps earlier
+(sudden changes); $y$: fraction of type changes later undone.}
+\label{fig:flips}
+\end{figure}
+
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_snap_variants.png}
+\caption{One life of one organism per variant (median organism, median life). Right: score of that life and the
+average of all 50 lives.}
+\label{fig:variants}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_tradeoff.png}
+\caption{Memory organisms with extra noise on the memory ($x$ axis). Left: score at the end of an undamaged life.
+Middle: an eye erased in state and memory at step 200; fraction regrown by step 1500. Right: an extra organ
+created at step 200; fraction removed.}
+\label{fig:tradeoff}
+\end{figure}
+
+\section{Organisms guided by a fading signal}
+\label{app:fade}
+
+To study organisms that build their pattern without a head start, we used the face with a blank egg and an outside
+signal: each cell reads the rough face used as the head start, at its own position. The signal fades from full
+strength at step 15 to zero at step 25. Organisms were scored $L$ steps after it disappeared. With $L = 0$, all 5
+lost their organs within 34 steps of the signal disappearing; with $L = 10$, 3 of 5 kept them for life; with
+$L = 30$, all 5 did; with $L = 90$, 4 of 5 did (Figure~\ref{fig:fade}). Being required to hold the pattern for 30 steps was
+enough to make it last 1500 steps, and these organisms undid small changes at every age tested.
+
+We then evolved 10 such organisms without memory and 10 with a memory starting at zero ($L = 30$; Figure~\ref{fig:fademem}).
+All 20 developed. Nine of 10 without memory kept their pattern for 20{,}000 steps; the tenth drifted and had 22\% of
+its organ cells left by then. All 10 with memory kept their pattern, and disconnecting the memory after development
+destroyed the organs in 6 of the 10.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_fade.png}
+\caption{Organisms guided by a signal that fades between steps 15 and 25 (shaded), scored $L$ steps later. Left:
+average score. Right: fraction of a small change to organ cells remaining after 100 noise-free steps.}
+\label{fig:fade}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_fademem.png}
+\caption{Blank egg with a fading signal, without memory (green) and with a memory starting at zero (blue).
+Push tests, 20{,}000-step lives, and the memory input disconnected after development.}
+\label{fig:fademem}
+\end{figure}
+
+\section{Test bed: the egg and drift}
+\label{app:testbed}
+
+In the test bed, we compared organisms started from random states (only the network evolved), organisms with an
+evolved egg starting from random values, and organisms with an evolved egg starting from a head start. Organisms
+whose eggs contained more of the pattern were more likely to drift: 0 of 5, 1 of 5 and 3 of 5 lost their organ at noise
+0.2. Those that drifted held almost none of their type numbers at the limits (0--4\%), and their lifetime followed the
+random-walk prediction approximately; every organism that kept its organ held at least 87\% at the limits
+(Figure~\ref{fig:testbed}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_testbed.png}
+\caption{Test bed, three kinds of egg, 5 organisms each. (A) Fraction of type numbers at $\pm3$ at step 300; filled:
+loses the organ at noise 0.2. (B) Time until the organ is lost at different noise levels; dashed: lifetime
+$\propto 1/\xi^2$.}
+\label{fig:testbed}
+\end{figure}
+
+\section{Blank egg with a short scoring window}
+\label{app:short}
+
+Scored at a random step between 30 and 40, 2 of 10 organisms without memory and 6 of 10 with memory developed. One
+without memory and two with memory kept the organ for life; one without memory lost it under noise but kept it with
+the noise switched off. Four memory organisms lost their pattern from about step 100, with or without noise; freezing
+the memory at step 40 kept two of them intact, one at about 80\% of organ cells, and slowed the fourth
+(Figure~\ref{fig:short}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_g8blank_life.png}
+\caption{Test bed, blank egg, scored at a random step between 30 and 40. Top: one life of each organism that formed the
+organ during the scored window (memory s60 formed it only partly and lost it within the window).
+Bottom: fraction of organ cells present with noise, with noise off after step 40, and with the memory frozen at
+step 40.}
+\label{fig:short}
+\end{figure}
+
+\section{How cell types are read}
+\label{app:ties}
+
+A cell's type is its largest type number. When numbers are cut off at $+3$, two or three of them can be exactly equal.
+Our program reads a tie as the first of the tied types (background before face before organ). In the head-start face
+organisms that age, no cells had tied numbers. In organisms that hold their pattern, ties were common: 26\% of cells in one
+memory organism (none in another), 52\% in organisms guided by a fading signal, 85\% with a fading signal and memory, and
+50--96\% in blank-egg test-bed organisms. Read the other way, these organisms would be largely wrong. Such organisms
+use each type number as a two-valued switch, and the reading rule turns the combination of switches into a type; the
+stability comes from the switches, but the specific combinations evolved depend on the reading rule.
+
+When we evolved blank-egg organisms with ties counted as wrong (a cell whose two largest type numbers differ by
+less than 0.001 has no type), 4 of 20 built the organ, compared with 2 of 10 under the original reading. Two of
+the four did not age and repaired all damage, and their targets were set by distance from the wall; the other
+two aged by noise (Section~\ref{sec:anchor}, Figure~\ref{fig:tie}). Their type numbers are not tied: each cell's
+largest type number exceeds the others by 1.5 to 6. On larger grids s62 places organ cells exactly in the fourth
+ring from the wall (on a $10\times10$ grid, a hollow square of organ); s67's pattern there is less regular. The
+stable, self-repairing, wall-anchored organism therefore does not depend on ties. The face organisms of
+Section~\ref{sec:face} were all evolved with ties counted as wrong. The memory and fading-signal experiments were
+not repeated with the stricter reading.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_tie.png}
+\caption{The four organisms that built the organ when evolved with ties counted as wrong (blank egg, no
+memory, scored at a random step between 40 and 150; 50 lives each). (A) Fraction of organ cells present over
+a life; solid lines with noise throughout, dashed lines with noise switched off after step 150. The grey band
+is the scored window. (B) Fraction of cells correct after damage at step 200: solid lines, the whole tissue
+erased; dotted lines, the organ turned into body. (C) Fraction of organ cells present after 3000 steps at
+each noise level; the dotted line marks the noise used in evolution. (D) s62 and s67 grown from a blank egg
+on grids of other sizes for 300 steps without noise.}
+\label{fig:tie}
+\end{figure}
+
+
+
+\section{Growing the face from a blank egg: details and negative results}
+\label{app:face}
+
+All runs in this appendix use the $16\times16$ face, a blank egg, ties counted as wrong, and scoring at a random
+step between 40 and 150 unless stated otherwise; 4 organisms per setting unless stated otherwise.
+
+\q{Network and population size.} With averaged inputs and the original score, networks with 8, 16 or 32 units in
+the first layer and in the controller, and a population of 256 instead of 64, all stopped at a face-shaped region
+without organs (16 organisms, about 92\% correct).
+
+\q{Balanced score with averaged inputs.} All 4 organisms made organ cells, as a square ring 4--5 cells in from the
+wall that covered the eyes, the mouth and much of the face (75--87\% correct). With the scoring step at 30--40 they
+lost the ring soon after the window; with the window 40--150 they kept it until step 1500.
+
+\q{Height as an input.} Adding a fixed input equal to the cell's row did not produce eyes or mouth: 3 of 4 organisms
+made the same ring, and 2 of these lost it later.
+
+\q{First-stage organisms.} Figure~\ref{fig:facebars} shows the best first-stage organism (s89). All 8 first-stage
+organisms returned fully to their adult pattern within about 50 steps after the organs were erased or turned into
+face, an extra organ patch was added, the left half was erased, or the whole tissue was erased; after the whole
+tissue was set to random states, 6 of 8 returned fully. All 8 kept at least 89\% of their organ cells after 3000
+steps at noise up to 0.5. Grown on larger grids, they made horizontal organ bars spaced 4--5 rows apart.
+
+\q{More signal numbers.} With 2, 3 or 4 signal numbers per cell instead of 1 (directional sensing, balanced score,
+1500 generations), no organism separated the eyes (Figure~\ref{fig:facenh}). Organisms with more signal numbers
+filled the gap between the eyes more often, and 2 of the 4 with four signal numbers formed no organs.
+
+\q{Gradient training.} To test whether this network can represent the exact face at all, we re-implemented it
+in PyTorch (identical to our model to within $10^{-6}$) and trained it by gradient descent, as in
+\cite{mordvintsev2020}. Training from random weights was unstable and reached at most 70\% correct. Fine-tuning
+the best first-stage organism did not improve it (91\% correct). The limits on the state and on the network's
+output give zero gradient for numbers held at a limit, which in these organisms is most of them, so this test is
+inconclusive.
+
+\q{Score variants.} Under the balanced score averaged over steps 40--150 the bars became thicker (77--84\% correct).
+Under the overlap score from the start, scored at one random step or averaged, 7 of 8 organisms formed no organs,
+although their face outline was nearly exact.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{fig_face_bars.png}
+\caption{First-stage face organisms (3000 generations, balanced score, directional sensing). Layout as in
+Figure~\ref{fig:faces85}; the snapshots and recovery curves are for s89, the noise curves for all 8 organisms.}
+\label{fig:facebars}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig_face_nh.png}
+\caption{Face organisms with 1--4 signal numbers per cell (directional sensing, balanced score, 1500 generations,
+4 organisms each). Top: fraction of cells correct at step 100 (filled) and step 1500 (open), mean of 30 lives.
+Bottom: one life of the best organism in each group.}
+\label{fig:facenh}
+\end{figure}
+
+\section{Variants that did not work}
+\label{app:negative}
+\begin{itemize}
+\item \textbf{Position as a reference.} Cells could read their $(x,y)$ position. One of 4 organisms solved development,
+  and it ignored its position.
+\item \textbf{Random damage at the start.} Every trial run started from a face with 20\% of cells scrambled. No organism
+  solved development.
+\item \textbf{No head start on the face.} 3000 generations from random genomes, with and without memory: 0 of 5 formed
+  organs.
+\item \textbf{Two organs in the test bed.} 20 organisms; none formed the organs.
+\end{itemize}
+
+% =====================================================================================================
+\begin{thebibliography}{99}\small
+\bibitem{angel2011} A.~Angel, J.~Song, C.~Dean, M.~Howard. A Polycomb-based switch underlying quantitative epigenetic memory. \emph{Nature} 476:105--108, 2011. doi:10.1038/nature10241
+\bibitem{aurell2002} E.~Aurell, K.~Sneppen. Epigenetics as a first exit problem. \emph{Phys.\ Rev.\ Lett.} 88:048101, 2002. doi:10.1103/PhysRevLett.88.048101
+\bibitem{benzvi2010} D.~Ben-Zvi, N.~Barkai. Scaling of morphogen gradients by an expansion-repression integral feedback control. \emph{PNAS} 107:6924--6929, 2010. doi:10.1073/pnas.0912734107
+\bibitem{blagosklonny2006} M.~V.~Blagosklonny. Aging and immortality: quasi-programmed senescence and its pharmacologic inhibition. \emph{Cell Cycle} 5:2087--2102, 2006. doi:10.4161/cc.5.18.3288
+\bibitem{blagosklonny2013} M.~V.~Blagosklonny. Aging is not programmed: genetic pseudo-program is a shadow of developmental growth. \emph{Cell Cycle} 12:3736--3742, 2013. doi:10.4161/cc.27188
+\bibitem{burak2012} Y.~Burak, I.~R.~Fiete. Fundamental limits on persistent activity in networks of noisy neurons. \emph{PNAS} 109:17645--17650, 2012. doi:10.1073/pnas.1117386109
+\bibitem{dai2025} X.~Dai et al. Regeneration leads to global tissue rejuvenation in aging sexual planarians. \emph{Nature Aging} 5:780--798, 2025. doi:10.1038/s43587-025-00847-9
+\bibitem{demagalhaes2012} J.~P.~de~Magalh\~aes. Programmatic features of aging originating in development: aging mechanisms beyond molecular damage? \emph{FASEB J.} 26:4821--4826, 2012. doi:10.1096/fj.12-210872
+\bibitem{dodd2007} I.~B.~Dodd, M.~A.~Micheelsen, K.~Sneppen, G.~Thon. Theoretical analysis of epigenetic cell memory by nucleosome modification. \emph{Cell} 129:813--822, 2007. doi:10.1016/j.cell.2007.02.053
+\bibitem{durant2017} F.~Durant, J.~Morokuma, C.~Fields, K.~Williams, D.~S.~Adams, M.~Levin. Long-term, stochastic editing of regenerative anatomy via targeting endogenous bioelectric gradients. \emph{Biophys.\ J.} 112:2231--2243, 2017. doi:10.1016/j.bpj.2017.04.011
+\bibitem{eguchi2011} G.~Eguchi et al. Regenerative capacity in newts is not altered by repeated regeneration and ageing. \emph{Nat.\ Commun.} 2:384, 2011. doi:10.1038/ncomms1389
+\bibitem{enge2017} M.~Enge et al. Single-cell analysis of human pancreas reveals transcriptional signatures of aging and somatic mutation patterns. \emph{Cell} 171:321--330, 2017. doi:10.1016/j.cell.2017.09.004
+\bibitem{ferrell2012} J.~E.~Ferrell Jr. Bistability, bifurcations, and Waddington's epigenetic landscape. \emph{Curr.\ Biol.} 22:R458--R466, 2012. doi:10.1016/j.cub.2012.03.045
+\bibitem{fraga2005} M.~F.~Fraga et al. Epigenetic differences arise during the lifetime of monozygotic twins. \emph{PNAS} 102:10604--10609, 2005. doi:10.1073/pnas.0500398102
+\bibitem{gurdon1988} J.~B.~Gurdon. A community effect in animal development. \emph{Nature} 336:772--774, 1988. doi:10.1038/336772a0
+\bibitem{hamilton1966} W.~D.~Hamilton. The moulding of senescence by natural selection. \emph{J.\ Theor.\ Biol.} 12:12--45, 1966. doi:10.1016/0022-5193(66)90184-6
+\bibitem{hartl2024} B.~Hartl, S.~Risi, M.~Levin. Evolutionary implications of self-assembling cybernetic materials with collective problem-solving intelligence at multiple scales. \emph{Entropy} 26:532, 2024. doi:10.3390/e26070532
+\bibitem{huang2005} S.~Huang, G.~Eichler, Y.~Bar-Yam, D.~E.~Ingber. Cell fates as high-dimensional attractor states of a complex gene regulatory network. \emph{Phys.\ Rev.\ Lett.} 94:128701, 2005. doi:10.1103/PhysRevLett.94.128701
+\bibitem{ibanez2022} O.~Iba\~nez-Sol\'e, A.~M.~Ascensi\'on, M.~J.~Ara\'uzo-Bravo, A.~Izeta. Lack of evidence for increased transcriptional noise in aged tissues. \emph{eLife} 11:e80380, 2022. doi:10.7554/eLife.80380
+\bibitem{kauffman1969} S.~A.~Kauffman. Metabolic stability and epigenesis in randomly constructed genetic nets. \emph{J.\ Theor.\ Biol.} 22:437--467, 1969. doi:10.1016/0022-5193(69)90015-0
+\bibitem{kirkwood1977} T.~B.~L.~Kirkwood. Evolution of ageing. \emph{Nature} 270:301--304, 1977. doi:10.1038/270301a0
+\bibitem{kowald2016} A.~Kowald, T.~B.~L.~Kirkwood. Can aging be programmed? A critical literature review. \emph{Aging Cell} 15:986--998, 2016. doi:10.1111/acel.12510
+\bibitem{kramers1940} H.~A.~Kramers. Brownian motion in a field of force and the diffusion model of chemical reactions. \emph{Physica} 7:284--304, 1940. doi:10.1016/S0031-8914(40)90098-2
+\bibitem{lehman2020} J.~Lehman et al. The surprising creativity of digital evolution: a collection of anecdotes from the evolutionary computation and artificial life research communities. \emph{Artif.\ Life} 26:274--306, 2020. doi:10.1162/artl\_a\_00319
+\bibitem{lind2021} M.~I.~Lind et al. Cost-free lifespan extension via optimization of gene expression in adulthood aligns with the developmental theory of ageing. \emph{Proc.\ R.\ Soc.\ B} 288:20201728, 2021. doi:10.1098/rspb.2020.1728
+\bibitem{lu2020} Y.~Lu et al. Reprogramming to recover youthful epigenetic information and restore vision. \emph{Nature} 588:124--129, 2020. doi:10.1038/s41586-020-2975-4
+\bibitem{lu2023itoa} Y.~R.~Lu, X.~Tian, D.~A.~Sinclair. The information theory of aging. \emph{Nature Aging} 3:1486--1499, 2023. doi:10.1038/s43587-023-00527-6
+\bibitem{maklakov2019} A.~A.~Maklakov, T.~Chapman. Evolution of ageing as a tangle of trade-offs: energy versus function. \emph{Proc.\ R.\ Soc.\ B} 286:20191604, 2019. doi:10.1098/rspb.2019.1604
+\bibitem{medawar1952} P.~B.~Medawar. \emph{An Unsolved Problem of Biology}. H.~K.~Lewis, London, 1952.
+\bibitem{meinhardt1983} H.~Meinhardt. A boundary model for pattern formation in vertebrate limbs. \emph{J.\ Embryol.\ Exp.\ Morphol.} 76:115--137, 1983.
+\bibitem{meyer2024} D.~H.~Meyer, B.~Schumacher. Aging clocks based on accumulating stochastic variation. \emph{Nature Aging} 4:871--885, 2024. doi:10.1038/s43587-024-00619-x
+\bibitem{mordvintsev2020} A.~Mordvintsev, E.~Randazzo, E.~Niklasson, M.~Levin. Growing neural cellular automata. \emph{Distill} 5:e23, 2020. doi:10.23915/distill.00023
+\bibitem{pio2025} L.~Pio-Lopez, B.~Hartl, M.~Levin. Aging as a loss of goal-directedness: an evolutionary simulation and analysis unifying regeneration with anatomical rejuvenation. \emph{Adv.\ Sci.} 12:e09872, 2025. doi:10.1002/advs.202509872
+\bibitem{sahu2017} S.~Sahu, A.~Dattani, A.~A.~Aboobaker. Secrets from immortal worms: what can we learn about biological ageing from the planarian model system? \emph{Semin.\ Cell Dev.\ Biol.} 70:108--121, 2017. doi:10.1016/j.semcdb.2017.08.028
+\bibitem{schaible2015} R.~Schaible et al. Constant mortality and fertility over age in Hydra. \emph{PNAS} 112:15701--15706, 2015. doi:10.1073/pnas.1521002112
+\bibitem{seung1996} H.~S.~Seung. How the brain keeps the eyes still. \emph{PNAS} 93:13339--13344, 1996. doi:10.1073/pnas.93.23.13339
+\bibitem{siegal2002} M.~L.~Siegal, A.~Bergman. Waddington's canalization revisited: developmental stability and evolution. \emph{PNAS} 99:10528--10532, 2002. doi:10.1073/pnas.102303999
+\bibitem{tarkhov2024} A.~E.~Tarkhov et al. Nature of epigenetic aging from a single-cell perspective. \emph{Nature Aging} 4:854--870, 2024. doi:10.1038/s43587-024-00616-0
+\bibitem{waddington1957} C.~H.~Waddington. \emph{The Strategy of the Genes}. George Allen \& Unwin, London, 1957.
+\bibitem{williams1957} G.~C.~Williams. Pleiotropy, natural selection, and the evolution of senescence. \emph{Evolution} 11:398--411, 1957. doi:10.1111/j.1558-5646.1957.tb02911.x
+\bibitem{wolpert1969} L.~Wolpert. Positional information and the spatial pattern of cellular differentiation. \emph{J.\ Theor.\ Biol.} 25:1--47, 1969. doi:10.1016/S0022-5193(69)80016-0
+\bibitem{wolpert2011} L.~Wolpert. Positional information and patterning revisited. \emph{J.\ Theor.\ Biol.} 269:359--365, 2011. doi:10.1016/j.jtbi.2010.10.034
+\bibitem{yang2023} J.-H.~Yang et al. Loss of epigenetic information as a cause of mammalian aging. \emph{Cell} 186:305--326, 2023. doi:10.1016/j.cell.2022.12.027
+\end{thebibliography}
+
+\end{document}
