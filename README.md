@@ -81,3 +81,7 @@ The `genome*.npz` files are the evolved organisms analysed in the paper. Key one
 
 `NOTES.md` is the running lab notebook from the project. It is less polished than the paper, and some of its
 early conclusions were later revised.
+
+## License
+
+MIT; see `LICENSE`.
