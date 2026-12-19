@@ -3,6 +3,7 @@
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{tabularx,array}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \usepackage{caption}
@@ -71,15 +72,16 @@ the target is stored: a slow process that is still running when selection stops.
 
 \begin{table}[H]
 \centering\small
-\begin{tabular}{p{3.6cm}p{3.5cm}p{3.0cm}p{3.3cm}}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}*{3}{>{\raggedright\arraybackslash}X}@{}}
 \toprule
-Where the target is stored & What noise does & Ages? & Regrows lost parts?\\
+\textbf{Where the target is stored} & \textbf{Effect of noise} & \textbf{Does it age?} & \textbf{Does it regrow lost parts?}\\
 \midrule
-In the cells' current states (Section~\ref{sec:drift}) & moves the target itself & yes, gradually; lifetime $\propto 1/\text{noise}^2$ & no\\
-In a slow private record in each cell (Section~\ref{sec:record}) & undone unless it crosses a threshold & no, unless the record is noisy & only if the record survives\\
-Computed from the tissue's edge (Sections~\ref{sec:anchor},~\ref{sec:face}) & undone & no & yes, everything\\
+\textbf{In the cells' own states}\newline {\footnotesize Section~\ref{sec:drift}} & moves the target itself & yes, gradually; lifetime $\propto 1/\text{noise}^2$ & no\\
+\textbf{In a slow record in each cell}\newline {\footnotesize Section~\ref{sec:record}} & undone, unless it crosses a threshold & no, unless the record is noisy & only if the record survives\\
+\textbf{Computed from the tissue's edge}\newline {\footnotesize Sections~\ref{sec:anchor} and~\ref{sec:face}} & undone & no & yes, any part\\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \caption{Summary of the three cases. A fourth cause of decline, a slow internal process that keeps
 running after selection ends, is described in Section~\ref{sec:window}.}
 \label{tab:summary}
